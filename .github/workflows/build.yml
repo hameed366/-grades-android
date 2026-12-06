@@ -42,7 +42,7 @@ jobs:
         env:
           LC_ALL: C.UTF-8
           JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8
-        run: gradle assembleRelease --no-daemon -PappId=${{ matrix.id }} "-PappName=${{ matrix.name }}"
+        run: gradle assembleRelease --no-daemon -Pvc=${{ github.run_number }} -PappId=${{ matrix.id }} "-PappName=${{ matrix.name }}"
 
       - uses: actions/upload-artifact@v4
         with:

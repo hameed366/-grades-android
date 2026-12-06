@@ -451,7 +451,10 @@ const hasExam=s=>EXM()>0&&exam(s)!==undefined&&exam(s)!=='';
 const finalTot=s=>rnd(tot(s)+(hasExam(s)?Math.max(0,Math.min(EXM(),Number(exam(s))||0)):0));
 const worksDone=s=>CR.every(p=>pT(s,p)!==undefined);
 const isFull=s=>worksDone(s)&&(EXM()===0||hasExam(s));
-const SAME=()=>EXM()===0&&CR.length>1;const WLBL=()=>SAME()?'المجموع الكلي':'مجموع الأعمال';
+const SAME=()=>EXM()===0&&CR.length>1;const SUBQ=()=>{const q=CR.findIndex(p=>/الاختبار القصير/.test(p.title));return(q>=2&&CR.slice(0,q).every(p=>/الأسابيع/.test(p.title)))?q:-1};
+const SUBMAX=()=>{const q=SUBQ();return q<0?0:rnd(CR.slice(0,q).reduce((a,p)=>a+Number(pMax(p)),0))};
+const subT=s=>{const q=SUBQ();if(q<0)return undefined;const a=CR.slice(0,q);return a.every(p=>pT(s,p)!==undefined)?rnd(a.reduce((x,p)=>x+pSum(s,p),0)):undefined};
+const WLBL=()=>SAME()?'المجموع الكلي':(SUBQ()>=0?'المجموع':'مجموع الأعمال');
 const fx=(v,m)=>(v===undefined?'—':f(v))+' / '+m;
 const stepFor=m=>Number(m)<=6?0.5:1;
 function waLines(s){const o=[];CR.forEach(p=>{o.push('*'+p.title+':* '+fx(pT(s,p),pMax(p)));p.items.forEach(i=>o.push('  • '+i.label+': '+fx(iv(s,p,i),i.max)));o.push('')});
@@ -904,21 +907,22 @@ const doExcel=async()=>{
   return fin(o,[5,32].concat(Array(n).fill(n>7?12:14),tc?[16]:[]),{0:30,1:22,2:n>7?70:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
  };
  const sumSheet=()=>{
-  const N=CR.length,E=EXM(),M=MAXALL(),W=WMAX(),tc=pfTot(),ex=!!E&&pfExam(),full=PF.all;let next=2+(tc?N:0);
+  const N=CR.length,E=EXM(),M=MAXALL(),W=WMAX(),tc=pfTot(),ex=!!E&&pfExam(),full=PF.all;const SB=tc?SUBQ():-1,cp=k=>2+k+(SB>=0&&k>=SB?1:0);let next=2+(tc?N:0)+(SB>=0?1:0);
   const SM=SAME(),wc=(tc&&N>1)?next++:null,ec=ex?next++:null,fc=!tc?null:(SM?wc:next++),xc=tc?next++:null,w=next;
   const o=sheet();top(o,w,'الملخص النهائي لأعمال الفصل');
-  const H=['م','اسم الطالب'].concat(tc?CR.map(p=>p.title+' ('+pMax(p)+')'):[]);
+  const H=['م','اسم الطالب'];if(tc)CR.forEach((p,k)=>{if(k===SB)H.push('مجموع الأعمال ('+SUBMAX()+')');H.push(p.title+' ('+pMax(p)+')')});
   if(wc!==null)H.push(WLBL()+' ('+W+')');if(ec!==null)H.push(CF().exam.label+' ('+E+')');if(tc&&!SM)H.push('المجموع النهائي ('+M+')');if(tc)H.push('النسبة');
-  H.forEach((h,c)=>put(o,2,c,h,(c===wc||c===fc)?ST.ht:ST.hd));
+  H.forEach((h,c)=>put(o,2,c,h,(c===wc||c===fc||(SB>=0&&c===2+SB))?ST.ht:ST.hd));
   S.forEach((s,i)=>{const r=3+i,R=r+1,z=i%2===1,fu=isFull(s);
    put(o,r,0,i+1,B(z));put(o,r,1,pname(s.name),B(z,'n'));
-   if(tc)CR.forEach((p,k)=>put(o,r,2+k,nn(pT(s,p)),B(z),full?("'"+names[k]+"'!"+col(2+p.items.length)+R):undefined));
-   if(wc!==null)put(o,r,wc,worksDone(s)?tot(s):'',B(z,'t'),full?'IF(COUNT('+col(2)+R+':'+col(1+N)+R+')<'+N+',"",ROUND(SUM('+col(2)+R+':'+col(1+N)+R+'),2))':undefined);
+   if(tc)CR.forEach((p,k)=>put(o,r,cp(k),nn(pT(s,p)),B(z),full?("'"+names[k]+"'!"+col(2+p.items.length)+R):undefined));
+   if(SB>=0)put(o,r,2+SB,nn(subT(s)),B(z,'t'),full?'IF(COUNT('+col(2)+R+':'+col(1+SB)+R+')<'+SB+',"",ROUND(SUM('+col(2)+R+':'+col(1+SB)+R+'),2))':undefined);
+   if(wc!==null)put(o,r,wc,worksDone(s)?tot(s):'',B(z,'t'),full?(SB>=0?(()=>{const cs=CR.map((p,k)=>col(cp(k))+R).join(',');return 'IF(COUNT('+cs+')<'+N+',"",ROUND(SUM('+cs+'),2))'})():'IF(COUNT('+col(2)+R+':'+col(1+N)+R+')<'+N+',"",ROUND(SUM('+col(2)+R+':'+col(1+N)+R+'),2))'):undefined);
    const base=col(wc!==null?wc:2)+R;
    if(ec!==null)put(o,r,ec,hasExam(s)?Number(exam(s)):'',B(z));
    if(tc&&!SM)put(o,r,fc,fu?finalTot(s):'',B(z,'t'),full?(ec!==null?'IF(COUNT('+base+','+col(ec)+R+')<2,"",ROUND('+base+'+'+col(ec)+R+',2))':'IF(COUNT('+base+')<1,"",'+base+')'):undefined);
    if(tc)put(o,r,xc,fu?finalTot(s)/M:'',B(z,'p'),(full&&fc!==null)?'IF('+col(fc)+R+'="","",'+col(fc)+R+'/'+M+')':undefined)});
-  return fin(o,[5,32].concat(Array(tc?N:0).fill(18),wc!==null?[20]:[],ec!==null?[16]:[],tc?(SM?[12]:[18,12]):[]),{0:30,1:22,2:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
+  return fin(o,[5,32].concat(Array(tc?N+(SB>=0?1:0):0).fill(18),wc!==null?[20]:[],ec!==null?[16]:[],tc?(SM?[12]:[18,12]):[]),{0:30,1:22,2:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
  };
  const notesSheet=()=>{
   const L=[];S.forEach((s,i)=>nsorted(s,true).forEach(n=>L.push([i,s,n])));if(!L.length)return null;
@@ -960,7 +964,7 @@ const RC=`#pt .rp{font-family:-apple-system,"Geeza Pro",Tahoma,Arial,sans-serif;
 #pt .rp td.n{text-align:right}
 #pt .rp th.tt,#pt .rp td.tt,#pt .rp tr.tt td{background:#fff2cc;font-weight:700}
 #pt .rp .v{writing-mode:vertical-rl;transform:rotate(180deg);height:122px;margin:auto;line-height:1.1;font-size:9.5px;font-weight:700;white-space:nowrap}
-#pt .rp.cl table{font-size:10px;table-layout:fixed}#pt .rp.cl thead{display:table-header-group}#pt .rp.cl tr,#pt .rp.cl td{break-inside:avoid;page-break-inside:avoid;-webkit-column-break-inside:avoid}#pt .rp.cl table{page-break-inside:auto}#pt .rp.cl td,#pt .rp.cl th{box-sizing:border-box}#pt .rp.cl th{vertical-align:middle}#pt .rp.cl td{height:23px;vertical-align:middle}#pt .rp.cl td.n{font-size:10.5px;line-height:1.25}#pt .rp.cl td{padding:3px 1px}
+#pt .rp.cl table{font-size:10px;table-layout:fixed}#pt .rp.cl thead{display:table-header-group}#pt .rp.cl tr{break-inside:avoid;page-break-inside:avoid}#pt .rp.cl th{vertical-align:middle}#pt .rp.cl td{height:23px;vertical-align:middle}#pt .rp.cl td.n{font-size:10.5px;line-height:1.25}#pt .rp.cl td{padding:3px 1px}
 #pt .rp .gh{background:#eef2fa;text-align:right;font-weight:700}
 #pt .rp .bar{height:7px;background:#e3e6ee;border-radius:4px;overflow:hidden}#pt .rp .bar i{display:block;height:100%;background:#2f6fed}
 #pt .rp .boxes{display:flex;gap:10px;margin-bottom:12px}
@@ -1005,35 +1009,27 @@ function pname(n){n=String(n||'');return n.replace(/^\s*[\d٠-٩۰-۹]+\s*[-.)\u
 
 
 
-function pgRanges(extra,pct){
- const fixed=(hdrHTML()?64:0)+(isPro()?0:24)+165+extra,avail=Math.max(160,725-fixed),w=Math.max(60,1062*pct-10);
- const hs=S.map(s=>{const L=Math.max(1,Math.ceil(String(pname(s.name)).length*6/w));return Math.max(s.photo?30:23,L*13.2+7)});
- const pack=lim=>{const o=[];let a=0,h=0;hs.forEach((r,i)=>{if(i>a&&h+r>lim){o.push([a,i]);a=i;h=0}h+=r});if(a<hs.length||!o.length)o.push([a,hs.length]);return o};
- const best=pack(avail);
- return best}
 function periodTableHTML(p){
  const P=CR[p],its=pfVis(P),n=its.length,tc=pfTot(),fs=n>8?'9px':n>6?'10px':'11px',hh=Math.min(210,Math.max(80,Math.round(Math.max(0,...its.map(i=>(String(i.label)+' ('+i.max+')').length))*5)));
  const top=`<tr><th rowspan="2">م</th><th rowspan="2">اسم الطالب</th><th colspan="${n}">${esc(P.title)}${tc?' ('+pMax(P)+' درجة)':''}</th>${tc?(n>7?`<th rowspan="2" class="tt"><div class="v" style="height:${hh}px">المجموع (${pMax(P)})</div></th>`:`<th rowspan="2" class="tt">المجموع (${pMax(P)})</th>`):''}</tr><tr>${its.map(i=>n>7?`<th${i.cnt?' class="tt"':''}><div class="v" style="height:${hh}px">${esc(i.label)} (${i.max})</div></th>`:`<th style="font-size:${fs}">${esc(i.label)} (${i.max})</th>`).join('')}</tr>`;
  const cg=`<colgroup><col style="width:28px"><col style="width:${n>12?'20%':n>8?'24%':'30%'}"></colgroup>`;
- const row=(s,i)=>`<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${its.map(it=>`<td${(it.cnt&&n>7)?' class="tt"':''}>${cv(iv(s,P,it))}</td>`).join('')}${tc?`<td class="tt">${cv(pT(s,P))}</td>`:''}</tr>`;
- const pct=n>12?.2:n>8?.24:.3;
- return pgRanges(n>7?hh+32:60,pct).map(([a,b])=>`<table>${cg}<thead>${top}</thead><tbody>${S.slice(a,b).map((s,j)=>row(s,a+j)).join('')}</tbody></table>`);
+ const rows=S.map((s,i)=>`<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${its.map(it=>`<td${(it.cnt&&n>7)?' class="tt"':''}>${cv(iv(s,P,it))}</td>`).join('')}${tc?`<td class="tt">${cv(pT(s,P))}</td>`:''}</tr>`).join('');
+ return `<table>${cg}<thead>${top}</thead><tbody>${rows}</tbody></table>`;
 }
 function summaryTableHTML(){
- const W=WMAX(),E=EXM(),M=MAXALL(),N=CR.length,tc=pfTot(),ex=!!E&&pfExam();
- const top=`<tr><th>م</th><th>اسم الطالب</th>${tc?CR.map(p=>`<th>${esc(p.title)} (${pMax(p)})</th>`).join(''):''}${(tc&&N>1)?`<th class="tt">${WLBL()} (${W})</th>`:''}${ex?`<th>${esc(CF().exam.label)} (${E})</th>`:''}${(tc&&!SAME())?`<th class="tt">المجموع النهائي (${M})</th>`:''}${tc?'<th>النسبة</th>':''}</tr>`;
+ const W=WMAX(),E=EXM(),M=MAXALL(),N=CR.length,tc=pfTot(),ex=!!E&&pfExam(),SB=tc?SUBQ():-1;
+ const top=`<tr><th>م</th><th>اسم الطالب</th>${tc?CR.map((p,k)=>(k===SB?`<th class="tt">مجموع الأعمال (${SUBMAX()})</th>`:'')+`<th>${esc(p.title)} (${pMax(p)})</th>`).join(''):''}${(tc&&N>1)?`<th class="tt">${WLBL()} (${W})</th>`:''}${ex?`<th>${esc(CF().exam.label)} (${E})</th>`:''}${(tc&&!SAME())?`<th class="tt">المجموع النهائي (${M})</th>`:''}${tc?'<th>النسبة</th>':''}</tr>`;
  const cg=`<colgroup><col style="width:28px"><col style="width:30%"></colgroup>`;
- const row=(s,i)=>{const fin=isFull(s);
-  return `<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${tc?CR.map(p=>`<td>${cv(pT(s,p))}</td>`).join(''):''}${(tc&&N>1)?`<td class="tt">${worksDone(s)?f(tot(s)):''}</td>`:''}${ex?`<td>${hasExam(s)?f(exam(s)):''}</td>`:''}${(tc&&!SAME())?`<td class="tt">${fin?f(finalTot(s)):''}</td>`:''}${tc?`<td>${fin?(finalTot(s)/M*100).toFixed(1)+'%':''}</td>`:''}</tr>`};
- return pgRanges(50,.3).map(([a,b])=>`<table>${cg}<thead>${top}</thead><tbody>${S.slice(a,b).map((s,j)=>row(s,a+j)).join('')}</tbody></table>`);
+ const rows=S.map((s,i)=>{const fin=isFull(s);
+  return `<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${tc?CR.map((p,k)=>(k===SB?`<td class="tt">${cv(subT(s))}</td>`:'')+`<td>${cv(pT(s,p))}</td>`).join(''):''}${(tc&&N>1)?`<td class="tt">${worksDone(s)?f(tot(s)):''}</td>`:''}${ex?`<td>${hasExam(s)?f(exam(s)):''}</td>`:''}${(tc&&!SAME())?`<td class="tt">${fin?f(finalTot(s)):''}</td>`:''}${tc?`<td>${fin?(finalTot(s)/M*100).toFixed(1)+'%':''}</td>`:''}</tr>`}).join('');
+ return `<table>${cg}<thead>${top}</thead><tbody>${rows}</tbody></table>`;
 }
 function classHTML(){
  const N=CR.length,lbl=i=>i<N?CR[i].title:'الملخص النهائي';
  const sg=n=>`<div class="sig"><span>المعلم: ${esc(DB.settings.teacher||'................................')}</span><span>رئيس القسم: ................................</span></div><div class="page-footer">${esc(lbl(n-1))}</div>`;
- const pg=[];CR.forEach((p,i)=>{if(!pfPageOK(p))return;periodTableHTML(i).forEach(tb=>pg.push(`<div class="rp cl">${head(T('كشف متابعة درجات '+SUBJ()),esc(p.title))}${tb}${sg(i+1)}</div>`))});
+ const pages=CR.map((p,i)=>!pfPageOK(p)?'':`<div class="rp cl">${head(T('كشف متابعة درجات '+SUBJ()),esc(p.title))}${periodTableHTML(i)}${sg(i+1)}</div><div class="pb"></div>`).join('');
  const sub=EXM()?'مجموع الأعمال ('+WMAX()+') + '+esc(CF().exam.label)+' ('+EXM()+') = '+MAXALL()+' درجة':'مجموع الأعمال = '+WMAX()+' درجة';
- if(pfTot()||(EXM()&&pfExam()))summaryTableHTML().forEach(tb=>pg.push(`<div class="rp cl">${head(T('الملخص النهائي لأعمال الفصل'),sub)}${tb}${sg(N+1)}</div>`));
- return pg.join('<div class="pb"></div>');
+ return pages+((pfTot()||(EXM()&&pfExam()))?`<div class="rp cl">${head(T('الملخص النهائي لأعمال الفصل'),sub)}${summaryTableHTML()}${sg(N+1)}</div>`:'');
 }
 function stuHTML(s){
  const M=MAXALL();
