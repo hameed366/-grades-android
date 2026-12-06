@@ -10,7 +10,7 @@ android {
         applicationId project.findProperty('appId') ?: 'com.hameed.grades'
         minSdk 29
         targetSdk 34
-        versionCode (project.findProperty('vc') ?: '1').toInteger()
+        versionCode = (project.findProperty('vc') ?: '1').toString().toInteger()
         versionName '1.0'
         resValue 'string', 'app_name', (project.findProperty('appName') ?: 'Grades')
     }
