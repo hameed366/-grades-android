@@ -27,6 +27,5 @@ sleep 6
 adb exec-out screencap -p > "$OUT/$T-icon-settings.png"
 adb shell input keyevent KEYCODE_HOME; sleep 3
 adb exec-out screencap -p > "$OUT/$T-home.png"
-b64(){ f="$1"; command -v convert >/dev/null && convert "$f" -resize 300x -quality 70 /tmp/x.jpg && { echo "IMG-BEGIN $(basename $f)"; base64 -w0 /tmp/x.jpg; echo; echo "IMG-END"; } || echo "no convert"; }
-for f in "$OUT/$T-icon-settings.png" "$OUT/$T-home.png" "$OUT/$T-app.png"; do b64 "$f"; done
+for f in "$OUT/$T-icon-settings.png" "$OUT/$T-app.png"; do echo "IMG-BEGIN $(basename $f)"; base64 -w0 "$f"; echo; echo "IMG-END"; done
 exit $FAIL
